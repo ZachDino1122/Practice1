@@ -1,0 +1,14 @@
+{
+  "name": "practice1-task-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A task dashboard with login and deadlines",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

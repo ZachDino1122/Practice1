@@ -1,0 +1,4 @@
+node_modules/
+# Accounts and tasks: never upload these
+data/
+.env

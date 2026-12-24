@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My tasks</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card">
+      <h1 id="login-title">Log in</h1>
+      <label for="name">Name</label>
+      <input id="name" autocomplete="username" maxlength="50" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password"
+             minlength="8" maxlength="200" aria-describedby="password-hint" required>
+      <p id="password-hint" class="hint">At least 8 characters</p>
+      <p id="login-error" class="error" role="alert"></p>
+      <button id="login-submit" class="primary">Log in</button>
+      <button id="login-switch" type="button" class="link">New here? Create an account</button>
+    </form>
+  </main>
+
+  <div id="dashboard-view" class="dashboard" hidden>
+    <header>
+      <div>
+        <h1>My tasks</h1>
+        <p id="summary" class="hint" aria-live="polite"></p>
+      </div>
+      <div class="account">
+        <span id="user-name"></span>
+        <button id="logout" type="button">Log out</button>
+      </div>
+    </header>
+    <main>
+      <form id="task-form" class="card">
+        <div class="grow">
+          <label for="title">Task</label>
+          <input id="title" maxlength="200" autocomplete="off" required>
+        </div>
+        <div>
+          <label for="deadline">Deadline</label>
+          <input id="deadline" type="date" max="9999-12-31" required>
+        </div>
+        <button class="primary">Add task</button>
+      </form>
+      <p id="task-error" class="error" role="alert"></p>
+      <ul id="tasks"></ul>
+      <p id="empty" class="empty" hidden>No tasks yet. Add your first one above.</p>
+    </main>
+  </div>
+</body>
+</html>
