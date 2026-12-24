@@ -5,3 +5,6 @@ next-env.d.ts
 .env*
 # Accounts and tasks from the first, non-Next.js version: never upload these
 data/
+
+.vercel
+.env*
