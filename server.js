@@ -4,18 +4,22 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
+const Repeat = require('./public/repeat.js');
 
 const scrypt = promisify(crypto.scrypt);
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
-const MAX_BODY_BYTES = 10 * 1024;
+const MAX_BODY_BYTES = 20 * 1024;
+const FONTS = ['segoe', 'arial', 'verdana', 'trebuchet', 'georgia', 'times', 'comic', 'consolas'];
+const TEXT_SIZES = [14, 16, 18, 20, 24];
 
 const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/repeat.js': ['repeat.js', 'text/javascript; charset=utf-8'],
 };
 
 class HttpError extends Error {
@@ -38,7 +42,7 @@ async function checkPassword(password, stored) {
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 function isRealDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^2\d{3}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
@@ -69,10 +73,32 @@ function readCredentials(body) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
   if (!name || name.length > 50) throw new HttpError(400, 'Enter a name of up to 50 characters.');
-  if (password.length < 8 || password.length > 200) {
-    throw new HttpError(400, 'Your password must be 8 to 200 characters.');
+  if (!password || password.length > 200) {
+    throw new HttpError(400, 'Enter a password of up to 200 characters.');
   }
   return { name, password };
+}
+
+function readTask(body) {
+  const { deadline, priority = 1, repeat = 'none' } = body;
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+  if (!title || title.length > 200) throw new HttpError(400, 'Enter a task of up to 200 characters.');
+  if (notes.length > 2000) throw new HttpError(400, 'Notes can be up to 2,000 characters.');
+  if (!isRealDate(deadline)) throw new HttpError(400, 'Choose a valid deadline.');
+  if (![0, 1, 2].includes(priority)) throw new HttpError(400, 'Choose a valid priority.');
+  if (repeat !== 'none' && !Repeat.names.includes(repeat)) {
+    throw new HttpError(400, 'Choose a valid repeat option.');
+  }
+  return { title, notes, deadline, priority, repeat };
+}
+
+// Adds columns that databases made by an earlier version do not have yet.
+function addMissingColumns(db, table, columns) {
+  const existing = db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name);
+  for (const [name, definition] of Object.entries(columns)) {
+    if (!existing.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+  }
 }
 
 function createServer(dbPath) {
@@ -99,6 +125,66 @@ function createServer(dbPath) {
     );
   `);
 
+  addMissingColumns(db, 'users', {
+    font: "TEXT NOT NULL DEFAULT 'segoe'",
+    text_size: 'INTEGER NOT NULL DEFAULT 16',
+  });
+  addMissingColumns(db, 'tasks', {
+    notes: "TEXT NOT NULL DEFAULT ''",
+    priority: 'INTEGER NOT NULL DEFAULT 1', // 0 low, 1 normal, 2 high
+    repeat: "TEXT NOT NULL DEFAULT 'none'",
+    repeat_from: 'TEXT', // the first date of the series
+    next_id: 'INTEGER', // on a completed repeating task: the task created to follow it
+  });
+
+  const insertTask = db.prepare(`
+    INSERT INTO tasks (user_id, title, notes, deadline, priority, repeat, repeat_from)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  function transaction(action) {
+    db.exec('BEGIN');
+    try {
+      const result = action();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  // Once the follow-up task is edited, completed or deleted, un-ticking the earlier
+  // one must no longer remove it, so the earlier one becomes a one-off.
+  function unlinkFollowUp(id) {
+    db.prepare("UPDATE tasks SET next_id = NULL, repeat = 'none' WHERE next_id = ?").run(id);
+  }
+
+  function setDone(task, done) {
+    if (Boolean(task.done) === done) return;
+    let nextId = null;
+    if (done) {
+      unlinkFollowUp(task.id);
+      if (task.repeat !== 'none') {
+        // Skip dates already missed, so an old daily task does not come back overdue.
+        const dayAfter = Repeat.addDays(task.deadline, 1);
+        const today = Repeat.today();
+        const next = Repeat.onOrAfter(
+          task.repeat_from, task.repeat, dayAfter > today ? dayAfter : today
+        );
+        if (isRealDate(next)) {
+          nextId = insertTask.run(task.user_id, task.title, task.notes, next,
+            task.priority, task.repeat, task.repeat_from).lastInsertRowid;
+        }
+      }
+    } else if (task.next_id) {
+      db.prepare('DELETE FROM tasks WHERE id = ?').run(task.next_id);
+    }
+    db.prepare('UPDATE tasks SET done = ?, next_id = ? WHERE id = ?').run(done ? 1 : 0, nextId, task.id);
+  }
+
+  const profile = (user) => ({ name: user.name, font: user.font, textSize: user.text_size });
+
   const attempts = new Map();
   const dummyHash = hashPassword(crypto.randomBytes(16).toString('hex'));
 
@@ -121,7 +207,7 @@ function createServer(dbPath) {
   function getUser(req) {
     const token = getToken(req);
     const user = token && db.prepare(`
-      SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user_id
+      SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
       WHERE token_hash = ? AND expires_at > ?
     `).get(hashToken(token), Date.now());
     if (!user) throw new HttpError(401, 'Please log in.');
@@ -158,13 +244,18 @@ function createServer(dbPath) {
 
     if (route === 'POST /api/register') {
       const { name, password } = readCredentials(await readJson(req));
+      if (password.length < 8) {
+        throw new HttpError(400, 'Your password must be at least 8 characters.');
+      }
       const hash = await hashPassword(password);
       const result = db.prepare(
         'INSERT INTO users (name, password_hash) VALUES (?, ?) ON CONFLICT DO NOTHING'
       ).run(name, hash);
       if (!result.changes) throw new HttpError(409, 'That name is already taken.');
       startSession(res, result.lastInsertRowid);
-      return send(res, 201, { name });
+      return send(res, 201, profile(
+        db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid)
+      ));
     }
 
     if (route === 'POST /api/login') {
@@ -177,7 +268,7 @@ function createServer(dbPath) {
       if (!user || !ok) throw new HttpError(401, 'Wrong name or password.');
       attempts.delete(key);
       startSession(res, user.id);
-      return send(res, 200, { name: user.name });
+      return send(res, 200, profile(user));
     }
 
     if (!pathname.startsWith('/api/')) throw new HttpError(404, 'Not found.');
@@ -185,7 +276,16 @@ function createServer(dbPath) {
     // Everything below needs a login.
     const user = getUser(req);
 
-    if (route === 'GET /api/me') return send(res, 200, { name: user.name });
+    if (route === 'GET /api/me') return send(res, 200, profile(user));
+
+    if (route === 'PUT /api/settings') {
+      const { font, textSize } = await readJson(req);
+      if (!FONTS.includes(font) || !TEXT_SIZES.includes(textSize)) {
+        throw new HttpError(400, 'Choose a font and size from the list.');
+      }
+      db.prepare('UPDATE users SET font = ?, text_size = ? WHERE id = ?').run(font, textSize, user.id);
+      return send(res, 200, {});
+    }
 
     if (route === 'POST /api/logout') {
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(getToken(req)));
@@ -194,37 +294,47 @@ function createServer(dbPath) {
     }
 
     if (route === 'GET /api/tasks') {
-      return send(res, 200, db.prepare(
-        'SELECT id, title, deadline, done FROM tasks WHERE user_id = ? ORDER BY done, deadline, id'
-      ).all(user.id));
+      return send(res, 200, db.prepare(`
+        SELECT id, title, notes, deadline, priority, repeat, repeat_from AS repeatFrom, done
+        FROM tasks WHERE user_id = ? ORDER BY done, deadline, priority DESC, id
+      `).all(user.id));
     }
 
     if (route === 'POST /api/tasks') {
-      const body = await readJson(req);
-      const title = typeof body.title === 'string' ? body.title.trim() : '';
-      if (!title || title.length > 200) {
-        throw new HttpError(400, 'Enter a task of up to 200 characters.');
-      }
-      if (!isRealDate(body.deadline)) throw new HttpError(400, 'Choose a valid deadline.');
-      const { lastInsertRowid } = db.prepare(
-        'INSERT INTO tasks (user_id, title, deadline) VALUES (?, ?, ?)'
-      ).run(user.id, title, body.deadline);
-      return send(res, 201, { id: lastInsertRowid, title, deadline: body.deadline, done: 0 });
+      const task = readTask(await readJson(req));
+      const { lastInsertRowid } = insertTask.run(user.id, task.title, task.notes, task.deadline,
+        task.priority, task.repeat, task.deadline);
+      return send(res, 201, { id: lastInsertRowid });
     }
 
     const taskMatch = /^\/api\/tasks\/(\d{1,15})$/.exec(pathname);
-    if (taskMatch && (req.method === 'DELETE' || req.method === 'PATCH')) {
+    if (taskMatch && ['DELETE', 'PATCH', 'PUT'].includes(req.method)) {
       const id = Number(taskMatch[1]);
-      let result;
+      const body = req.method === 'DELETE' ? null : await readJson(req);
+      const task = db.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?').get(id, user.id);
+      if (!task) throw new HttpError(404, 'Task not found.');
+
       if (req.method === 'DELETE') {
-        result = db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(id, user.id);
+        transaction(() => {
+          unlinkFollowUp(id);
+          db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+        });
+      } else if (req.method === 'PATCH') {
+        if (typeof body.done !== 'boolean') throw new HttpError(400, 'done must be true or false.');
+        transaction(() => setDone(task, body.done));
       } else {
-        const { done } = await readJson(req);
-        if (typeof done !== 'boolean') throw new HttpError(400, 'done must be true or false.');
-        result = db.prepare('UPDATE tasks SET done = ? WHERE id = ? AND user_id = ?')
-          .run(done ? 1 : 0, id, user.id);
+        const edited = readTask(body);
+        if (task.done) throw new HttpError(409, 'Un-tick this task before editing it.');
+        const sameSeries = edited.deadline === task.deadline && edited.repeat === task.repeat;
+        transaction(() => {
+          unlinkFollowUp(id);
+          db.prepare(`
+            UPDATE tasks SET title = ?, notes = ?, deadline = ?, priority = ?, repeat = ?, repeat_from = ?
+            WHERE id = ?
+          `).run(edited.title, edited.notes, edited.deadline, edited.priority, edited.repeat,
+            sameSeries ? task.repeat_from : edited.deadline, id);
+        });
       }
-      if (!result.changes) throw new HttpError(404, 'Task not found.');
       return send(res, 200, {});
     }
 

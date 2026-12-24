@@ -6,6 +6,7 @@
   <title>My tasks</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
+  <script src="/repeat.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -16,8 +17,8 @@
       <input id="name" autocomplete="username" maxlength="50" required>
       <label for="password">Password</label>
       <input id="password" type="password" autocomplete="current-password"
-             minlength="8" maxlength="200" aria-describedby="password-hint" required>
-      <p id="password-hint" class="hint">At least 8 characters</p>
+             maxlength="200" aria-describedby="password-hint" required>
+      <p id="password-hint" class="hint" hidden>At least 8 characters</p>
       <p id="login-error" class="error" role="alert"></p>
       <button id="login-submit" class="primary">Log in</button>
       <button id="login-switch" type="button" class="link">New here? Create an account</button>
@@ -35,22 +36,110 @@
         <button id="logout" type="button">Log out</button>
       </div>
     </header>
+
     <main>
-      <form id="task-form" class="card">
-        <div class="grow">
-          <label for="title">Task</label>
-          <input id="title" maxlength="200" autocomplete="off" required>
+      <div class="toolbar">
+        <div class="views" role="group" aria-label="View">
+          <button id="show-list" type="button" aria-pressed="true">List</button>
+          <button id="show-calendar" type="button" aria-pressed="false">Calendar</button>
         </div>
-        <div>
-          <label for="deadline">Deadline</label>
-          <input id="deadline" type="date" max="9999-12-31" required>
+        <button id="add-task" type="button" class="primary">Add task</button>
+        <div class="settings">
+          <div>
+            <label for="font">Font</label>
+            <select id="font">
+              <option value="segoe">Segoe UI</option>
+              <option value="arial">Arial</option>
+              <option value="verdana">Verdana</option>
+              <option value="trebuchet">Trebuchet</option>
+              <option value="georgia">Georgia</option>
+              <option value="times">Times New Roman</option>
+              <option value="comic">Comic Sans</option>
+              <option value="consolas">Consolas</option>
+            </select>
+          </div>
+          <div>
+            <label for="text-size">Text size</label>
+            <select id="text-size">
+              <option value="14">Small</option>
+              <option value="16">Normal</option>
+              <option value="18">Large</option>
+              <option value="20">Extra large</option>
+              <option value="24">Huge</option>
+            </select>
+          </div>
         </div>
-        <button class="primary">Add task</button>
-      </form>
-      <p id="task-error" class="error" role="alert"></p>
-      <ul id="tasks"></ul>
-      <p id="empty" class="empty" hidden>No tasks yet. Add your first one above.</p>
+      </div>
+      <p id="page-error" class="error" role="alert"></p>
+
+      <section id="list-view" aria-label="Task list">
+        <ul id="tasks" class="tasks"></ul>
+        <p id="empty" class="empty" hidden>No tasks yet. Choose Add task to create your first one.</p>
+      </section>
+
+      <section id="calendar-view" aria-label="Calendar" hidden>
+        <div class="month-bar">
+          <h2 id="month-title" aria-live="polite"></h2>
+          <button id="previous-month" type="button">Previous</button>
+          <button id="this-month" type="button">Today</button>
+          <button id="next-month" type="button">Next</button>
+        </div>
+        <div class="week-days" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div id="days" class="days"></div>
+        <div class="day-bar">
+          <h2 id="day-title"></h2>
+          <button id="add-on-day" type="button">Add task on this day</button>
+        </div>
+        <ul id="day-tasks" class="tasks"></ul>
+        <p id="day-empty" class="empty" hidden>Nothing due on this day.</p>
+      </section>
     </main>
   </div>
+
+  <dialog id="task-dialog" aria-labelledby="dialog-title">
+    <form id="task-form">
+      <h2 id="dialog-title">Add task</h2>
+      <div class="wide">
+        <label for="title">Task</label>
+        <input id="title" maxlength="200" autocomplete="off" required>
+      </div>
+      <div class="wide">
+        <label for="notes">Notes (optional)</label>
+        <textarea id="notes" rows="4" maxlength="2000"></textarea>
+      </div>
+      <div>
+        <label for="deadline">Deadline</label>
+        <input id="deadline" type="date" min="2000-01-01" max="2999-12-31" required>
+      </div>
+      <div>
+        <label for="priority">Priority</label>
+        <select id="priority">
+          <option value="0">Low</option>
+          <option value="1" selected>Normal</option>
+          <option value="2">High</option>
+        </select>
+      </div>
+      <div class="wide">
+        <label for="repeat">Repeat</label>
+        <select id="repeat">
+          <option value="none">Does not repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekdays">Every weekday (Mon to Fri)</option>
+          <option value="weekly">Every week</option>
+          <option value="fortnightly">Every 2 weeks</option>
+          <option value="monthly">Every month</option>
+          <option value="yearly">Every year</option>
+        </select>
+        <p class="hint">When you tick off a repeating task, the next one is added for you.</p>
+      </div>
+      <p id="task-error" class="error wide" role="alert"></p>
+      <div class="actions wide">
+        <button id="cancel-task" type="button">Cancel</button>
+        <button id="save-task" class="primary">Save task</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

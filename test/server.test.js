@@ -73,10 +73,15 @@ test('people cannot see, complete or delete each other\'s tasks', async () => {
 test('bad input is rejected', async () => {
   const { cookie } = await register('Erin');
   assert.equal((await call('POST', '/api/register', { name: 'Short', password: 'abc' })).status, 400);
+  // The length rule is for new accounts; logging in just checks the password.
+  assert.equal((await call('POST', '/api/login', { name: 'Erin', password: 'abc' })).status, 401);
   for (const body of [
     { title: ' ', deadline: '2027-01-01' },
     { title: 'No deadline' },
     { title: 'Impossible date', deadline: '2027-02-30' },
+    { title: 'Bad repeat', deadline: '2027-01-01', repeat: 'hourly' },
+    { title: 'Bad priority', deadline: '2027-01-01', priority: 9 },
+    { title: 'Long notes', deadline: '2027-01-01', notes: 'x'.repeat(2001) },
   ]) {
     assert.equal((await call('POST', '/api/tasks', body, cookie)).status, 400);
   }

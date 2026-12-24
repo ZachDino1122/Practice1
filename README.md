@@ -3,6 +3,11 @@
 Log in with a name and password to add, complete and delete tasks with deadlines.
 Each account sees only its own tasks.
 
+- Tasks have notes, a priority and an optional repeat (daily, weekdays, weekly,
+  every 2 weeks, monthly or yearly). Ticking off a repeating task adds the next one.
+- The calendar shows what is due each day, including upcoming repeats.
+- Font and text size are saved to your account.
+
 ## Run it
 
 Needs Node.js 24 or newer. There is nothing to install.
