@@ -6,19 +6,23 @@ import { REPEAT_LABELS } from '../lib/display.js';
 export default function TaskDialog({ task, deadline = '', onSave, onClose }) {
   const dialog = useRef(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!dialog.current.open) dialog.current.showModal();
   }, []);
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setError('');
+    setBusy(true);
     try {
-      onSave({ ...fields, priority: Number(fields.priority) });
-      dialog.current.close();
+      await onSave({ ...fields, priority: Number(fields.priority) });
+      dialog.current?.close();
     } catch (problem) {
       setError(problem.message);
+      setBusy(false);
     }
   }
 
@@ -61,7 +65,7 @@ export default function TaskDialog({ task, deadline = '', onSave, onClose }) {
         <p id="task-error" className="error wide" role="alert">{error}</p>
         <div className="actions wide">
           <button id="cancel-task" type="button" onClick={() => dialog.current.close()}>Cancel</button>
-          <button id="save-task" className="primary">Save task</button>
+          <button id="save-task" className="primary" disabled={busy}>Save task</button>
         </div>
       </form>
     </dialog>

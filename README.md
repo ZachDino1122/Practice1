@@ -1,7 +1,7 @@
 # Task dashboard
 
-A Next.js app. Log in with a name and password to add, edit, complete and delete
-tasks with deadlines.
+A Next.js app that saves to a Neon Postgres database. Log in with a name and password
+to add, edit, complete and delete tasks with deadlines.
 
 - Tasks have notes, a priority and an optional repeat (daily, weekdays, weekly,
   every 2 weeks, monthly or yearly). Ticking off a repeating task adds the next one.
@@ -10,27 +10,30 @@ tasks with deadlines.
 
 ## Run it
 
-Needs Node.js 22 or newer.
+Needs Node.js 22 or newer. If PowerShell blocks `npm`, type `npm.cmd` instead.
 
 ```
 npm install
+neon checkout test --create
+npm run db:migrate
 npm run dev
 ```
 
-Then open http://localhost:3000. If PowerShell blocks `npm`, type `npm.cmd` instead.
+Then open http://localhost:3000. `neon checkout` puts the database login details for that
+branch in `.env.local`. Never commit that file.
 
-Run the tests with `npm test`.
+`npm test` runs the tests. The ones that need a database use the branch in `.env.local`,
+and are skipped if it is `production`.
 
-## Put it on Vercel
+## Database changes
 
-Import this repository at https://vercel.com/new and choose Deploy. No settings or
-environment variables are needed.
+Add a numbered `.sql` file to `db/migrations`, then run `npm run db:migrate`. Try it on a
+test branch before production.
 
-## Where data is saved
+To create an account from the terminal, set `USER_PASSWORD` and run
+`npm run db:create-user -- <name>`.
 
-There is no database. Accounts and tasks are saved in the browser's local storage, so:
+## Vercel
 
-- Each browser, device and web address has its own separate accounts and tasks.
-- Clearing the browser's site data deletes them.
-- The login keeps accounts apart, but it is not strong security: someone with access
-  to the browser can read the saved tasks. Do not store anything sensitive.
+The project needs a `DATABASE_URL` environment variable holding the pooled Neon connection
+string. Run the migrations on that database before deploying code that needs them.

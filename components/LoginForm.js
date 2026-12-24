@@ -1,23 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { MIN_PASSWORD_LENGTH, login, register } from '../lib/store.js';
+import { api } from '../lib/api.js';
 
-export default function LoginForm() {
+export default function LoginForm({ initialError, onLogin }) {
   const [registering, setRegistering] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const { name, password } = Object.fromEntries(new FormData(event.currentTarget));
     setError('');
     setBusy(true);
     try {
-      await (registering ? register : login)(form.get('name'), form.get('password'));
+      onLogin(await api('POST', registering ? '/api/register' : '/api/login', { name, password }));
     } catch (problem) {
       setError(problem.message);
-    } finally {
       setBusy(false);
     }
   }
@@ -34,8 +33,7 @@ export default function LoginForm() {
           aria-describedby={registering ? 'password-hint' : undefined} />
         {registering && (
           <p id="password-hint" className="hint">
-            At least {MIN_PASSWORD_LENGTH} characters. Your account and tasks are saved
-            only in this browser, and a forgotten password cannot be reset.
+            At least 8 characters. A forgotten password cannot be reset.
           </p>
         )}
         <p id="login-error" className="error" role="alert">{error}</p>

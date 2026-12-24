@@ -1,6 +1,6 @@
 {
   "name": "practice1-task-dashboard",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "A task dashboard with login, deadlines, repeats and a calendar",
   "type": "module",
@@ -8,10 +8,16 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --env-file-if-exists=.env.local --test test/*.test.js",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.js",
+    "db:create-user": "node --env-file-if-exists=.env.local scripts/create-user.js"
   },
   "dependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32",
+    "@vercel/functions": "^4.0.8",
     "next": "^16.5.3",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
